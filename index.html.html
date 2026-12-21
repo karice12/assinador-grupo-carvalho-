@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Assinador GC" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>Assinador GC - Grupo Carvalho</title>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --accent-ink: #0f172a;
+      --ok: #10b981;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .hidden { display: none !important; }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .badge {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: var(--accent); color: var(--accent-ink);
+      font-weight: 800; display: grid; place-items: center; flex-shrink: 0;
+    }
+    .brand-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+    .hdr-actions { display: flex; gap: 6px; }
+    button {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      min-height: 44px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    button.ok { background: var(--ok); color: #052e16; border-color: var(--ok); }
+    button.danger { background: rgba(239,68,68,.15); color: #fca5a5; border-color: rgba(239,68,68,.4); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+
+    .status-bar {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 6px 12px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    main {
+      flex: 1;
+      overflow: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .empty-card {
+      width: 100%;
+      max-width: 480px;
+      margin: auto 0;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .empty-card h2 { margin: 0; font-size: 18px; }
+    .empty-card p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+    .stage-wrap {
+      position: relative;
+      display: inline-block;
+      background: #fff;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(0,0,0,.45);
+    }
+    #pdfCanvas { display: block; max-width: 100%; height: auto; }
+    .overlay { position: absolute; inset: 0; }
+    .sig-box {
+      position: absolute;
+      border: 2px dashed var(--accent);
+      background: rgba(245, 158, 11, 0.12);
+      border-radius: 6px;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    .sig-box.active { border-style: solid; box-shadow: 0 0 0 2px rgba(245,158,11,.35); }
+    .sig-box.signed { border-color: var(--ok); background: rgba(16,185,129,.08); }
+    .sig-box img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+    .sig-tag {
+      position: absolute; top: -18px; left: 0;
+      background: var(--panel); color: var(--text);
+      font-size: 10px; padding: 2px 6px; border-radius: 4px; white-space: nowrap;
+    }
+
+    .adjust-panel {
+      width: 100%;
+      max-width: 560px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .adjust-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+    .adjust-group { display: flex; gap: 6px; align-items: center; }
+
+    footer {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.2fr;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, .88);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      z-index: 50;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 640px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pad-wrap {
+      background: #fff;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid var(--border);
+      height: 240px;
+    }
+    #sigCanvas { width: 100%; height: 100%; display: block; touch-action: none; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="badge">GC</div>
+        <div>
+          <div class="brand-title">Grupo Carvalho</div>
+          <div class="brand-sub">Assinador de Termos</div>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnOpenTop" type="button">Abrir PDF</button>
+        <button id="btnZoomOut" type="button">-</button>
+        <button id="btnZoomIn" type="button">+</button>
+      </div>
+    </header>
+
+    <div id="statusBar" class="status-bar">Pronto. Selecione o PDF do Termo de Restituição.</div>
+
+    <main>
+      <div id="emptyState" class="empty-card">
+        <h2>Assinar Termo de Restituição</h2>
+        <p>Abra o PDF pelo celular. As linhas de <strong>Atendente</strong> e <strong>Cliente / Retirante</strong> são detectadas automaticamente, sem data ou hora.</p>
+        <button id="btnPickMain" class="primary" type="button">Selecionar PDF do Celular</button>
+      </div>
+
+      <div id="stageWrap" class="stage-wrap hidden">
+        <canvas id="pdfCanvas"></canvas>
+        <div id="overlay" class="overlay">
+          <div id="boxAtendente" class="sig-box" data-role="atendente">
+            <span class="sig-tag">Atendente</span>
+            <img id="imgAtendente" class="hidden" alt="Assinatura Atendente" />
+          </div>
+          <div id="boxCliente" class="sig-box" data-role="cliente">
+            <span class="sig-tag">Cliente / Retirante</span>
+            <img id="imgCliente" class="hidden" alt="Assinatura Cliente" />
+          </div>
+        </div>
+      </div>
+
+      <div id="adjustPanel" class="adjust-panel hidden">
+        <div class="adjust-row">
+          <span id="adjustLabel" style="font-size:12px;font-weight:700;">Ajustando: Atendente</span>
+          <button id="btnTapPlace" type="button">Tocar no local</button>
+        </div>
+        <div class="adjust-row">
+          <div class="adjust-group">
+            <button type="button" data-move="up">▲</button>
+            <button type="button" data-move="down">▼</button>
+            <button type="button" data-move="left">◄</button>
+            <button type="button" data-move="right">►</button>
+          </div>
+          <div class="adjust-group">
+            <button type="button" data-scale="-0.02">Menor</button>
+            <button type="button" data-scale="0.02">Maior</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      <button id="btnSignAtendente" type="button" disabled>Atendente</button>
+      <button id="btnSignCliente" type="button" disabled>Cliente</button>
+      <button id="btnExport" class="primary" type="button" disabled>Salvar PDF</button>
+    </footer>
+  </div>
+
+  <input id="fileInput" type="file" accept=".pdf,application/pdf,*/*" class="hidden" />
+
+  <div id="sigModal" class="modal hidden">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong id="modalTitle">Assinar</strong>
+        <button id="btnClearPad" class="danger" type="button">Limpar</button>
+      </div>
+      <div class="pad-wrap">
+        <canvas id="sigCanvas"></canvas>
+      </div>
+      <div class="modal-actions">
+        <button id="btnCancelPad" type="button">Cancelar</button>
+        <button id="btnApplyPad" class="ok" type="button">Aplicar no PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+
+    const pdfjsLib = window['pdfjs-dist/build/pdf'];
+    if (pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const state = {
+      bytes: null,
+      fileName: 'termo_assinado.pdf',
+      scale: 1.0,
+      tapMode: false,
+      activeRole: 'atendente',
+      editingRole: 'atendente',
+      boxes: {
+        atendente: { x: 0.08, y: 0.80, w: 0.36, h: 0.07, dataUrl: null },
+        cliente:   { x: 0.54, y: 0.80, w: 0.38, h: 0.07, dataUrl: null }
+      }
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const setStatus = (msg) => { $('statusBar').textContent = msg; };
+
+    function renderBoxes() {
+      for (const role of ['atendente', 'cliente']) {
+        const b = state.boxes[role];
+        const el = role === 'atendente' ? $('boxAtendente') : $('boxCliente');
+        const img = role === 'atendente' ? $('imgAtendente') : $('imgCliente');
+        el.style.left = (b.x * 100) + '%';
+        el.style.top = (b.y * 100) + '%';
+        el.style.width = (b.w * 100) + '%';
+        el.style.height = (b.h * 100) + '%';
+        el.classList.toggle('active', state.activeRole === role);
+        el.classList.toggle('signed', Boolean(b.dataUrl));
+        if (b.dataUrl) {
+          img.src = b.dataUrl;
+          img.classList.remove('hidden');
+        } else {
+          img.classList.add('hidden');
+        }
+      }
+      $('adjustLabel').textContent = 'Ajustando: ' + (state.activeRole === 'atendente' ? 'Atendente' : 'Cliente / Retirante');
+      $('btnSignAtendente').classList.toggle('ok', Boolean(state.boxes.atendente.dataUrl));
+      $('btnSignCliente').classList.toggle('ok', Boolean(state.boxes.cliente.dataUrl));
+    }
+
+    async function renderPdf() {
+      if (!state.bytes || !pdfjsLib) return;
+      const loadingTask = pdfjsLib.getDocument({ data: state.bytes.slice(0) });
+      const pdf = await loadingTask.promise;
+      const page = await pdf.getPage(1);
+
+      const containerWidth = Math.min(window.innerWidth - 24, 780);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const fitScale = (containerWidth / baseViewport.width) * state.scale;
+      const viewport = page.getViewport({ scale: fitScale });
+
+      const canvas = $('pdfCanvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+
+      $('overlay').style.width = canvas.width + 'px';
+      $('overlay').style.height = canvas.height + 'px';
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      // Detecção automática aproximada das linhas de assinatura
+      const textContent = await page.getTextContent();
+      for (const item of textContent.items) {
+        const str = (item.str || '').toLowerCase();
+        const tx = item.transform[4];
+        const ty = item.transform[5];
+        const normX = tx / baseViewport.width;
+        const normY = 1 - (ty / baseViewport.height);
+        if (str.includes('concedido por')) {
+          state.boxes.atendente.x = Math.max(0.04, Math.min(0.45, normX));
+          state.boxes.atendente.y = Math.max(0.65, Math.min(0.90, normY - 0.08));
+        }
+        if (str.includes('retirado por')) {
+          state.boxes.cliente.x = Math.max(0.45, Math.min(0.60, normX));
+          state.boxes.cliente.y = Math.max(0.65, Math.min(0.90, normY - 0.08));
+        }
+      }
+
+      $('emptyState').classList.add('hidden');
+      $('stageWrap').classList.remove('hidden');
+      $('adjustPanel').classList.remove('hidden');
+      $('btnSignAtendente').disabled = false;
+      $('btnSignCliente').disabled = false;
+      $('btnExport').disabled = false;
+      renderBoxes();
+    }
+
+    function openFilePicker() { $('fileInput').click(); }
+    $('btnOpenTop').addEventListener('click', openFilePicker);
+    $('btnPickMain').addEventListener('click', openFilePicker);
+
+    $('fileInput').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      state.fileName = file.name.replace(/\.pdf$/i, '') + '_ASSINADO.pdf';
+      state.bytes = new Uint8Array(await file.arrayBuffer());
+      state.scale = 1.0;
+      setStatus('Carregado: ' + file.name);
+      await renderPdf();
+    });
+
+    $('btnZoomIn').addEventListener('click', () => { state.scale = Math.min(1.6, state.scale + 0.15); renderPdf(); });
+    $('btnZoomOut').addEventListener('click', () => { state.scale = Math.max(0.75, state.scale - 0.15); renderPdf(); });
+
+    // Arraste por toque / ponteiro nas caixas
+    let dragState = null;
+    for (const role of ['atendente', 'cliente']) {
+      const el = role === 'atendente' ? $('boxAtendente') : $('boxCliente');
+      el.addEventListener('pointerdown', (e) => {
+        state.activeRole = role;
+        renderBoxes();
+        const rect = $('overlay').getBoundingClientRect();
+        dragState = {
+          role,
+          startX: e.clientX,
+          startY: e.clientY,
+          origX: state.boxes[role].x,
+          origY: state.boxes[role].y,
+          width: rect.width,
+          height: rect.height
+        };
+        el.setPointerCapture(e.pointerId);
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!dragState || dragState.role !== role) return;
+        const dx = (e.clientX - dragState.startX) / dragState.width;
+        const dy = (e.clientY - dragState.startY) / dragState.height;
+        const b = state.boxes[role];
+        b.x = Math.max(0, Math.min(1 - b.w, dragState.origX + dx));
+        b.y = Math.max(0, Math.min(1 - b.h, dragState.origY + dy));
+        renderBoxes();
+      });
+      el.addEventListener('pointerup', () => { dragState = null; });
+    }
+
+    // Tocar no local
+    $('btnTapPlace').addEventListener('click', () => {
+      state.tapMode = true;
+      setStatus('Toque no PDF onde deseja colocar a assinatura de ' + state.activeRole + '.');
+    });
+    $('overlay').addEventListener('click', (e) => {
+      if (!state.tapMode || e.target !== $('overlay')) return;
+      const rect = $('overlay').getBoundingClientRect();
+      const b = state.boxes[state.activeRole];
+      const clickX = (e.clientX - rect.left) / rect.width;
+      const clickY = (e.clientY - rect.top) / rect.height;
+      b.x = Math.max(0, Math.min(1 - b.w, clickX - b.w / 2));
+      b.y = Math.max(0, Math.min(1 - b.h, clickY - b.h / 2));
+      state.tapMode = false;
+      renderBoxes();
+      setStatus('Posição atualizada.');
+    });
+
+    // Setinhas e tamanho
+    document.querySelectorAll('[data-move]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const b = state.boxes[state.activeRole];
+        const step = 0.015;
+        const dir = btn.dataset.move;
+        if (dir === 'up') b.y = Math.max(0, b.y - step);
+        if (dir === 'down') b.y = Math.min(1 - b.h, b.y + step);
+        if (dir === 'left') b.x = Math.max(0, b.x - step);
+        if (dir === 'right') b.x = Math.min(1 - b.w, b.x + step);
+        renderBoxes();
+      });
+    });
+    document.querySelectorAll('[data-scale]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const b = state.boxes[state.activeRole];
+        const delta = parseFloat(btn.dataset.scale);
+        b.w = Math.max(0.15, Math.min(0.85, b.w + delta));
+        b.h = Math.max(0.03, Math.min(0.22, b.h + delta * 0.25));
+        renderBoxes();
+      });
+    });
+
+    // Modal de assinatura (sem data/hora)
+    const sigCanvas = $('sigCanvas');
+    const sigCtx = sigCanvas.getContext('2d');
+    let drawing = false;
+
+    function resizeSigCanvas() {
+      const rect = sigCanvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const prev = sigCanvas.toDataURL();
+      sigCanvas.width = Math.round(rect.width * dpr);
+      sigCanvas.height = Math.round(rect.height * dpr);
+      sigCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sigCtx.lineWidth = 3;
+      sigCtx.lineCap = 'round';
+      sigCtx.lineJoin = 'round';
+      sigCtx.strokeStyle = '#0f172a';
+      if (prev && prev.length > 500) {
+        const img = new Image();
+        img.onload = () => sigCtx.drawImage(img, 0, 0, rect.width, rect.height);
+        img.src = prev;
+      }
+    }
+
+    function openModal(role) {
+      state.editingRole = role;
+      state.activeRole = role;
+      $('modalTitle').textContent = 'Assinar: ' + (role === 'atendente' ? 'Atendente' : 'Cliente / Retirante');
+      $('sigModal').classList.remove('hidden');
+      requestAnimationFrame(() => setTimeout(resizeSigCanvas, 40));
+    }
+
+    $('btnSignAtendente').addEventListener('click', () => openModal('atendente'));
+    $('btnSignCliente').addEventListener('click', () => openModal('cliente'));
+
+    sigCanvas.addEventListener('pointerdown', (e) => {
+      drawing = true;
+      const r = sigCanvas.getBoundingClientRect();
+      sigCtx.beginPath();
+      sigCtx.moveTo(e.clientX - r.left, e.clientY - r.top);
+      sigCanvas.setPointerCapture(e.pointerId);
+    });
+    sigCanvas.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      const r = sigCanvas.getBoundingClientRect();
+      sigCtx.lineTo(e.clientX - r.left, e.clientY - r.top);
+      sigCtx.stroke();
+    });
+    sigCanvas.addEventListener('pointerup', () => { drawing = false; });
+
+    $('btnClearPad').addEventListener('click', () => {
+      sigCtx.save();
+      sigCtx.setTransform(1, 0, 0, 1, 0, 0);
+      sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+      sigCtx.restore();
+    });
+    $('btnCancelPad').addEventListener('click', () => $('sigModal').classList.add('hidden'));
+
+    function trimCanvas(source) {
+      const ctx = source.getContext('2d');
+      const { width, height } = source;
+      const data = ctx.getImageData(0, 0, width, height).data;
+      let minX = width, minY = height, maxX = -1, maxY = -1;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          if (data[(y * width + x) * 4 + 3] > 10) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX) return null;
+      const pad = 12;
+      minX = Math.max(0, minX - pad);
+      minY = Math.max(0, minY - pad);
+      maxX = Math.min(width - 1, maxX + pad);
+      maxY = Math.min(height - 1, maxY + pad);
+      const out = document.createElement('canvas');
+      out.width = maxX - minX + 1;
+      out.height = maxY - minY + 1;
+      out.getContext('2d').drawImage(source, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+      return out.toDataURL('image/png');
+    }
+
+    $('btnApplyPad').addEventListener('click', () => {
+      const trimmed = trimCanvas(sigCanvas);
+      if (!trimmed) { setStatus('Faça a assinatura antes de aplicar.'); return; }
+      state.boxes[state.editingRole].dataUrl = trimmed;
+      $('sigModal').classList.add('hidden');
+      renderBoxes();
+      setStatus('Assinatura aplicada. Ajuste com as setinhas se precisar.');
+    });
+
+    // Exportar PDF com pdf-lib
+    $('btnExport').addEventListener('click', async () => {
+      if (!state.bytes || !window.PDFLib) return;
+      try {
+        setStatus('Gerando PDF assinado...');
+        const pdfDoc = await window.PDFLib.PDFDocument.load(state.bytes);
+        const page = pdfDoc.getPages()[0];
+        const { width: pw, height: ph } = page.getSize();
+
+        for (const role of ['atendente', 'cliente']) {
+          const b = state.boxes[role];
+          if (!b.dataUrl) continue;
+          const png = await pdfDoc.embedPng(b.dataUrl);
+          const boxW = b.w * pw;
+          const boxH = b.h * ph;
+          const aspect = png.width / png.height;
+          let drawW = boxW, drawH = boxW / aspect;
+          if (drawH > boxH) { drawH = boxH; drawW = boxH * aspect; }
+          const x = b.x * pw + (boxW - drawW) / 2;
+          const y = ph - (b.y * ph) - boxH + (boxH - drawH) / 2;
+          page.drawImage(png, { x, y, width: drawW, height: drawH });
+        }
+
+        const outBytes = await pdfDoc.save();
+        const blob = new Blob([outBytes], { type: 'application/pdf' });
+        const file = new File([blob], state.fileName, { type: 'application/pdf' });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: state.fileName });
+          setStatus('PDF compartilhado/salvo.');
+          return;
+        }
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = state.fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        setStatus('Download iniciado: ' + state.fileName);
+      } catch (err) {
+        setStatus('Erro ao exportar PDF: ' + (err && err.message ? err.message : err));
+      }
+    });
+  </script>
+</body>
+</html>
